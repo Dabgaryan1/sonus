@@ -2,6 +2,11 @@
 import os
 import json
 import sqlite3
+import sys
+#uncomment when model file is available
+#import joblib
+
+from pathlib import Path
 from contextlib import closing
 
 from fastapi import FastAPI, HTTPException
@@ -12,6 +17,32 @@ DATABASE_PATH = os.getenv("SONUS_DB_PATH", "sonus.db")
 
 app = FastAPI(title="Sonus API")
 
+PROJ_ROOT = Path(__file__).resolve().parent.parent
+
+sys.path.insert(0, str(PROJ_ROOT/"model"))
+
+from chord_encoder import encode_progression
+
+VOCAB_PATH = PROJ_ROOT / "model" / "chord_vocab.json"
+
+try:
+    with open(VOCAB_PATH, "r") as vocabulary_file:
+        chord_to_id = json.load(vocabulary_file)
+
+except FileNotFoundError:
+    chord_to_id = {}
+
+# uncomment when model file is available 
+#MODEL_PATH = Path(os.getenv("SONUS_MODEL_PATH", "model"/ #model.joblib))
+
+#try:
+#    model = joblib.load(MODEL_PATH)
+
+#except FileNotFoundError:
+#    model = None 
+
+#except Exception:
+#    model = None
 
 def initialize_database():
     """Initialize the session table and handle the original schema."""
@@ -70,6 +101,9 @@ initialize_database()
 class ChordRequest(BaseModel):
     chord: str
 
+class ChordSequenceRequest(BaseModel):
+    chords: list[str]
+    max_len: int = 32
 
 @app.get("/")
 def root():
@@ -94,6 +128,68 @@ def create_session():
         "chord_sequence": []
     }
 
+@app.post("/sessions/{session_id}/encode")
+def encode_session_chords(
+    session_id: int,
+    request: ChordSequenceRequest
+):
+    """
+    Normalize chord labels and convert them into vocabulary IDs.
+
+    This endpoint receives chord labels that were already extracted.
+    """
+
+    if not chord_to_id:
+        raise HTTPException(
+            status_code=500,
+            detail="Chord vocabulary could not be loaded"
+        )
+
+    if request.max_len <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="max_len must be greater than zero"
+        )
+
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        session = connection.execute(
+            """
+            SELECT id
+            FROM music_sessions
+            WHERE id = ?
+            """,
+            (session_id,)
+        ).fetchone()
+
+    if session is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Session not found"
+        )
+
+    vocabulary_ids = encode_progression(
+        raw_labels=request.chords,
+        max_len=request.max_len,
+        chord_to_id=chord_to_id
+    )
+
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            connection.execute(
+                """
+                UPDATE music_sessions
+                SET chord_sequence = ?
+                WHERE id = ?
+                """,
+                (json.dumps(request.chords), session_id)
+            )
+
+    return {
+        "session_id": session_id,
+        "chords": request.chords,
+        "vocabulary_ids": vocabulary_ids,
+        "max_len": request.max_len
+    }
 
 @app.post("/sessions/{session_id}/chords")
 def save_parsed_chords(session_id: int, chords: list[str]):
