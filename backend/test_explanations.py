@@ -1,8 +1,8 @@
 from explanations import generate_explanations
 
 ###hardcoded progression and recommendations for testing
-progression = ["C", "Am", "F"]
-recommendations = ["G", "Dm", "C"]
+progression = ["A:min", "D:min", "C:maj"]
+recommendations = ["C:sus2", "C:sus4", "B:min7b5"]
 
 explanations = generate_explanations(progression, recommendations)
 

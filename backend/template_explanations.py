@@ -1,9 +1,35 @@
 from music21 import harmony #harmony module contains tools for working with chords and harmonic relationships
 
+#Helper function to convert standardized chord labels into music21 format
+def convert_chord_label(chord):
+    if ":" not in chord:
+        return chord
+
+    root, quality = chord.split(":", 1)
+
+    #Converts standardized chord qualities into music21 notation
+    quality_map = {
+        "maj": "",
+        "min": "m",
+        "maj7": "maj7",
+        "min7": "m7",
+        "7": "7",
+        "dim": "dim",
+        "dim7": "dim7",
+        "min7b5": "m7b5",
+        "aug": "aug",
+        "sus2": "sus2",
+        "sus4": "sus4"
+    }
+
+    return root + quality_map[quality]
+
 #takes a chord name and determines which musical notes make up that chord
-def get_chord_notes(chord_name):
-    chord = harmony.ChordSymbol(chord_name)
-    return [pitch.name for pitch in chord.pitches]
+def get_chord_notes(chord):
+    chord = convert_chord_label(chord)
+    chord_symbol = harmony.ChordSymbol(chord)
+
+    return {pitch.name for pitch in chord_symbol.pitches}
 
 
 #get shared notes between previous and predicted chords

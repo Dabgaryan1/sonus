@@ -3,7 +3,6 @@ from template_explanations import generate_template_explanation
 
 
 def generate_explanations(progression, recommendations):
-
     explanations = []
     previousChord = progression[-1]
 
