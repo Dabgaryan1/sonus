@@ -1,3 +1,5 @@
 fastapi[standard]
 datasets
 pandas
+music21
+ollama
