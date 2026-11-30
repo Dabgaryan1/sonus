@@ -1,4 +1,4 @@
-from explanations import generate_explanations
+from backend.explanations import generate_explanations
 
 ###hardcoded progression and recommendations for testing
 progression = ["A:min", "D:min", "C:maj"]
