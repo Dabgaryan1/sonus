@@ -1,5 +1,5 @@
 from ollama import chat, ResponseError
-from template_explanations import generate_template_explanation
+from .template_explanations import generate_template_explanation
 
 
 def generate_explanations(progression, recommendations):
