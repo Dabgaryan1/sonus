@@ -26,10 +26,11 @@ from chord_encoder import encode_progression
 VOCAB_PATH = PROJ_ROOT / "model" / "chord_vocab.json"
 
 try:
-    with open(VOCAB_PATH, "r") as vocabulary_file:
-        chord_to_id = json.load(vocabulary_file)
+    with open(VOCAB_PATH, "r", encoding="utf-8") as vocabulary_file:
+        vocabulary_data = json.load(vocabulary_file)
+        chord_to_id = vocabulary_data["chord_to_id"]
 
-except FileNotFoundError:
+except (FileNotFoundError, KeyError, json.JSONDecodeError):
     chord_to_id = {}
 
 # uncomment when model file is available 
