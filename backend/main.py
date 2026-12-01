@@ -14,7 +14,6 @@ from pydantic import BaseModel
 
 
 DATABASE_PATH = os.getenv("SONUS_DB_PATH", "sonus.db")
-
 app = FastAPI(title="Sonus API")
 
 PROJ_ROOT = Path(__file__).resolve().parent.parent
@@ -22,6 +21,7 @@ PROJ_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJ_ROOT/"model"))
 
 from chord_encoder import encode_progression
+from model.lstm_inference import predict_next_chords
 
 VOCAB_PATH = PROJ_ROOT / "model" / "chord_vocab.json"
 
@@ -251,4 +251,59 @@ def choose_chord(session_id: int, chord: ChordRequest):
     return {
         "selected_chord": chord.chord,
         "updated_sequence": chords
+    }
+
+@app.post("/sessions/{session_id}/predict")
+def predict_session_chords(session_id: int):
+    """
+    Get the saved chord progression and generate
+    the next three chord predictions using the LSTM.
+    """
+
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        row = connection.execute(
+            """
+            SELECT chord_sequence
+            FROM music_sessions
+            WHERE id =?
+            """,
+            (session_id,)
+        ).fetchone()
+
+    if row is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Session not found"
+        )
+    
+    chords = json.loads(row[0])
+
+    try:
+        predictions = predict_next_chords(
+            progression=chords,
+            top_k=3
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error)
+        )
+    
+    except FileNotFoundError as error:
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
+        )
+    
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail=f"LSTM prediction failed: {error}"
+        )
+    
+    return {
+        "session_id": session_id,
+        "chord_sequence": chords,
+        "predictions": predictions
     }
