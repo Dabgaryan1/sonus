@@ -22,7 +22,7 @@ PROJ_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJ_ROOT/"model"))
 
 from chord_encoder import encode_progression
-#from model.lstm_inference import predict_next_chords
+from chord_parser import parse_chord
 
 VOCAB_PATH = PROJ_ROOT / "model" / "chord_vocab.json"
 
@@ -297,33 +297,31 @@ def choose_chord(session_id: int, chord: ChordRequest):
 #        "predictions": predictions
 #    }
 
-@app.post("/api/analyze")
-async def analyze_midi(
-    midi_file: UploadFile = File(...)
-):
-    """
-    Receive a Midi file, extract its chords,
-    convert the parser output into chord labels,
-    encode the labels, save chords sequence to database,
-    generate the top three LSTM predictions.
-    """
 
+@app.post("/api/analyze")
+async def analyze_midi(file: UploadFile = File(...)):
+    """
+    Analyze an uploaded MIDI file and return chord progression
+    and LSTM recommendations in the frontend's expected format.
+    """
     temporary_path = None
 
+    # Extract chords from the uploaded MIDI file.
     try:
-        file_contents = await midi_file.read()
+        file_contents = await file.read()
+
         with tempfile.NamedTemporaryFile(
             suffix=".mid",
             delete=False
         ) as temporary_file:
-            temporary_file.write(file_contents)
             temporary_path = temporary_file.name
+            temporary_file.write(file_contents)
 
         progression = extract_chord_progression(
             temporary_path,
             tolerance=0.05
         )
-    
+
     except Exception as error:
         raise HTTPException(
             status_code=400,
@@ -334,69 +332,101 @@ async def analyze_midi(
         if temporary_path is not None:
             os.unlink(temporary_path)
 
-    parsed_chords = [
-        item["chord"]
-        for item in progression
-    ]
+        await file.close()
 
-    if not parsed_chords:
+    if not progression:
         raise HTTPException(
             status_code=400,
             detail="No recognizable chords found"
         )
-    
+
+    # Preserve raw labels for LSTM inference.
+    parsed_chords = [
+        item["chord"] for item in progression
+    ]
+
+    # Normalize chord labels for the frontend.
+    normalized_progression = []
+
+    for item in progression:
+        normalized_chord = parse_chord(item["chord"])
+
+        if normalized_chord not in chord_to_id:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported chord: {item['chord']}"
+            )
+
+        normalized_progression.append({
+            "chord": normalized_chord,
+            "start": item["start"],
+            "end": item["end"]
+        })
+
+    # Import inference when needed so the backend can
+    # start before the inference branch is merged.
     try:
-        vocabulary_ids = encode_progression(
-            raw_labels=parsed_chords,
-            max_len=32,
-            chord_to_id=chord_to_id
-        )
-    
-    except (ValueError, KeyError) as error:
+        from model.lstm_inference import predict_next_chords
+
+    except ImportError as error:
         raise HTTPException(
-            status_code=400,
-            detail=f"Unsupported chord: {error}"
-        )
-    
-    if len(parsed_chords) < 4:
-        raise HTTPException(
-            status_code=400,
-            detail="At least four chords are required for prediction"
+            status_code=503,
+            detail="LSTM inference is currently unavailable"
+        ) from error
+
+    # Generate predictions outside the database transaction.
+    try:
+        predictions = predict_next_chords(
+            progression=parsed_chords,
+            top_k=3
         )
 
+    except ValueError as error:
+        raise HTTPException(
+            status_code=422,
+            detail=str(error)
+        )
+
+    except FileNotFoundError as error:
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
+        )
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail="LSTM prediction failed"
+        ) from error
+
+    # Preserve the prediction data and provide the explanation
+    # field required by the frontend.
+    # TODO: Connect Daniel's explanation engine.
+    suggestions = [
+        {
+            "chord": prediction["chord"],
+            "probability": prediction["probability"],
+            "explanation": "Explanation currently unavailable."
+        }
+        for prediction in predictions
+    ]
+
+    # Save the progression after successful analysis.
     with closing(sqlite3.connect(DATABASE_PATH)) as connection:
         with connection:
             cursor = connection.execute(
-                """ 
+                """
                 INSERT INTO music_sessions (chord_sequence)
                 VALUES (?)
                 """,
-                (json.dumps(parsed_chords), )
+                (json.dumps(parsed_chords),)
             )
 
             session_id = cursor.lastrowid
 
-            try:
-                predictions = predict_next_chords(
-                    progression=parsed_chords,
-                    top_k=3
-                )
-            
-            except FileNotFoundError as error:
-                raise HTTPException(
-                    status_code=503,
-                    detail=str(error)
-                )
-            
-            except Exception as error:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"LSTM prediction failed: {error}"
-                )
     return {
         "session_id": session_id,
-        "filename": midi_file.filename,
-        "parsed_chords": parsed_chords,
-        "vocabulary_ids": vocabulary_ids,
-        "predictions": predictions
+        "progression": normalized_progression,
+        "key": None,
+        "suggestions": suggestions
     }
