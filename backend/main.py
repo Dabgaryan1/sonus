@@ -297,15 +297,15 @@ def choose_chord(session_id: int, chord: ChordRequest):
 #        "predictions": predictions
 #    }
 
-@app.post("/sessions/{session_id}/process-midi")
-async def process_midi(
-    session_id: int,
+@app.post("/api/analyze")
+async def analyze_midi(
     midi_file: UploadFile = File(...)
 ):
     """
-    Upload a Midi file, extract its chords,
+    Receive a Midi file, extract its chords,
     convert the parser output into chord labels,
-    encode the labels, and save them.
+    encode the labels, save chords sequence to database,
+    generate the top three LSTM predictions.
     """
 
     temporary_path = None
@@ -324,6 +324,12 @@ async def process_midi(
             tolerance=0.05
         )
     
+    except Exception as error:
+        raise HTTPException(
+            status_code=400,
+            detail=f"MIDI processing failed: {error}"
+        )
+
     finally:
         if temporary_path is not None:
             os.unlink(temporary_path)
@@ -352,25 +358,45 @@ async def process_midi(
             detail=f"Unsupported chord: {error}"
         )
     
+    if len(parsed_chords) < 4:
+        raise HTTPException(
+            status_code=400,
+            detail="At least four chords are required for prediction"
+        )
+
     with closing(sqlite3.connect(DATABASE_PATH)) as connection:
         with connection:
-            result = connection.execute(
+            cursor = connection.execute(
                 """ 
-                UPDATE music_sessions
-                SET chord_sequence = ?
-                WHERE id = ?
+                INSERT INTO music_sessions (chord_sequence)
+                VALUES (?)
                 """,
-                (json.dumps(parsed_chords), session_id)
+                (json.dumps(parsed_chords), )
             )
 
-            if result.rowcount == 0:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Session not found"
+            session_id = cursor.lastrowid
+
+            try:
+                predictions = predict_next_chords(
+                    progression=parsed_chords,
+                    top_k=3
                 )
             
+            except FileNotFoundError as error:
+                raise HTTPException(
+                    status_code=503,
+                    detail=str(error)
+                )
+            
+            except Exception as error:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"LSTM prediction failed: {error}"
+                )
     return {
         "session_id": session_id,
+        "filename": midi_file.filename,
         "parsed_chords": parsed_chords,
-        "vocabulary_ids": vocabulary_ids
+        "vocabulary_ids": vocabulary_ids,
+        "predictions": predictions
     }
