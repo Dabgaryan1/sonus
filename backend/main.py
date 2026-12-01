@@ -3,15 +3,17 @@ import os
 import json
 import sqlite3
 import sys
+import tempfile
 #uncomment when model file is available
 #import joblib
 
 from pathlib import Path
 from contextlib import closing
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from pydantic import BaseModel
 
+from .midi_processing import extract_chord_progression
 
 DATABASE_PATH = os.getenv("SONUS_DB_PATH", "sonus.db")
 app = FastAPI(title="Sonus API")
@@ -306,4 +308,82 @@ def predict_session_chords(session_id: int):
         "session_id": session_id,
         "chord_sequence": chords,
         "predictions": predictions
+    }
+
+@app.post("/sessions/{session_id}/process-midi")
+async def process_midi(
+    session_id: int,
+    midi_file: UploadFile = File(...)
+):
+    """
+    Upload a Midi file, extract its chords,
+    convert the parser output into chord labels,
+    encode the labels, and save them.
+    """
+
+    temporary_path = None
+
+    try:
+        file_contents = await midi_file.read()
+        with tempfile.NamedTemporaryFile(
+            suffix=".mid",
+            delete=False
+        ) as temporary_file:
+            temporary_file.write(file_contents)
+            temporary_path = temporary_file.name
+
+        progression = extract_chord_progression(
+            temporary_path,
+            tolerance=0.05
+        )
+    
+    finally:
+        if temporary_path is not None:
+            os.unlink(temporary_path)
+
+    parsed_chords = [
+        item["chord"]
+        for item in progression
+    ]
+
+    if not parsed_chords:
+        raise HTTPException(
+            status_code=400,
+            detail="No recognizable chords found"
+        )
+    
+    try:
+        vocabulary_ids = encode_progression(
+            raw_labels=parsed_chords,
+            max_len=32,
+            chord_to_id=chord_to_id
+        )
+    
+    except (ValueError, KeyError) as error:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported chord: {error}"
+        )
+    
+    with closing(sqlite3.connect(DATABASE_PATH)) as connection:
+        with connection:
+            result = connection.execute(
+                """ 
+                UPDATE music_sessions
+                SET chord_sequence = ?
+                WHERE id = ?
+                """,
+                (json.dumps(parsed_chords), session_id)
+            )
+
+            if result.rowcount == 0:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Session not found"
+                )
+            
+    return {
+        "session_id": session_id,
+        "parsed_chords": parsed_chords,
+        "vocabulary_ids": vocabulary_ids
     }
