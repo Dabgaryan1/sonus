@@ -4,8 +4,6 @@ import json
 import sqlite3
 import sys
 import tempfile
-#uncomment when model file is available
-#import joblib
 
 from pathlib import Path
 from contextlib import closing
@@ -34,18 +32,6 @@ try:
 
 except (FileNotFoundError, KeyError, json.JSONDecodeError):
     chord_to_id = {}
-
-# uncomment when model file is available 
-#MODEL_PATH = Path(os.getenv("SONUS_MODEL_PATH", "model"/ #model.joblib))
-
-#try:
-#    model = joblib.load(MODEL_PATH)
-
-#except FileNotFoundError:
-#    model = None 
-
-#except Exception:
-#    model = None
 
 def initialize_database():
     """Initialize the session table and handle the original schema."""
