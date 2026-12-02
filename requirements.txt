@@ -2,3 +2,5 @@ fastapi[standard]
 datasets
 pandas
 torch
+music21
+ollama
