@@ -19,6 +19,7 @@ app = FastAPI(title="Sonus API")
 
 PROJ_ROOT = Path(__file__).resolve().parent.parent
 
+sys.path.insert(0, str(PROJ_ROOT))
 sys.path.insert(0, str(PROJ_ROOT/"model"))
 
 from chord_encoder import encode_progression
