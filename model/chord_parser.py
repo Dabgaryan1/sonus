@@ -1,6 +1,11 @@
 import re
 
-from chord_vocab import ROOTS, QUALITIES
+# same fix as chord_encoder.py,
+# works whether file is run on its own or imported outside model folder
+try:
+    from .chord_vocab import ROOTS, QUALITIES
+except ImportError:
+    from chord_vocab import ROOTS, QUALITIES
 
 ROOT_NORMALIZATION = {
     "Db": "C#", "Eb": "D#", "Gb": "F#", "Ab": "G#", "Bb": "A#",
