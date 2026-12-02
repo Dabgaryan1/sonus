@@ -1,9 +1,14 @@
 from collections import defaultdict
 import random
 import csv
-from chord_encoder import encode_chord
-from chord_vocab import load_vocab
-from dataset_split import load_dataset_csv, split_songs, DATASET_CSV
+try:
+    from .chord_encoder import encode_chord
+    from .chord_vocab import load_vocab
+    from .dataset_split import load_dataset_csv, split_songs, DATASET_CSV
+except ImportError:
+    from chord_encoder import encode_chord
+    from chord_vocab import load_vocab
+    from dataset_split import load_dataset_csv, split_songs, DATASET_CSV
 
 
 def parse_raw_chords_to_ids(raw_str, chord_to_id):

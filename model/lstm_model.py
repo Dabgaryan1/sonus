@@ -3,10 +3,16 @@ import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 from pathlib import Path
 
-from chord_vocab import load_vocab
-from dataset_split import load_dataset_csv, split_songs
-from baseline import load_dataset_sequences, DATASET_CSV
-from sliding_window import ChordWindowDataset
+try:
+    from .chord_vocab import load_vocab
+    from .dataset_split import load_dataset_csv, split_songs
+    from .baseline import load_dataset_sequences, DATASET_CSV
+    from .sliding_window import ChordWindowDataset
+except ImportError:
+    from chord_vocab import load_vocab
+    from dataset_split import load_dataset_csv, split_songs
+    from baseline import load_dataset_sequences, DATASET_CSV
+    from sliding_window import ChordWindowDataset
 
 DEFAULT_WEIGHTS_PATH = Path("chord_lstm_weights.pt")
 
