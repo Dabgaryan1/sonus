@@ -147,3 +147,63 @@ def test_api_analyze(monkeypatch):
         print("All API analysis tests passed")
 
 
+
+def test_api_analyze_sharp_chords(tmp_path, monkeypatch):
+    database_path = str(tmp_path / "sharp_chords.db")
+    monkeypatch.setenv("SONUS_DB_PATH", database_path)
+
+    from backend import main
+
+    monkeypatch.setattr(main, "DATABASE_PATH", database_path)
+    main.initialize_database()
+
+    midi = pretty_midi.PrettyMIDI()
+    instrument = pretty_midi.Instrument(program=0)
+
+    chords = [
+        [63, 66, 70],  # D# minor
+        [66, 70, 73],  # F# major
+        [68, 71, 75],  # G# minor
+        [61, 65, 68],  # C# major
+    ]
+
+    for index, pitches in enumerate(chords):
+        for pitch in pitches:
+            instrument.notes.append(
+                pretty_midi.Note(
+                    velocity=100,
+                    pitch=pitch,
+                    start=index * 2.0,
+                    end=index * 2.0 + 1.5
+                )
+            )
+
+    midi.instruments.append(instrument)
+
+    midi_path = tmp_path / "sharp_progression.mid"
+    midi.write(str(midi_path))
+
+    with TestClient(main.app) as client:
+        with open(midi_path, "rb") as midi_file:
+            response = client.post(
+                "/api/analyze",
+                files={
+                    "file": (
+                        "sharp_progression.mid",
+                        midi_file,
+                        "audio/midi"
+                    )
+                }
+            )
+
+    assert response.status_code == 200, response.text
+
+    data = response.json()
+
+    assert [
+        item["chord"] for item in data["progression"]
+    ] == ["D#:min", "F#:maj", "G#:min", "C#:maj"]
+
+    assert len(data["suggestions"]) == 3
+
+    print("Sharp chord API integration OK")

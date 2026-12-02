@@ -96,7 +96,29 @@ def test_dataset_coverage():
     rate = (unknown / total * 100) if total else 0
     print(f"coverage check: {unknown}/{total} labels unknown ({rate:.2f}%)")
 
+def test_sharp_root_parsing():
+    for root in ["C#", "D#", "F#", "G#", "A#"]:
+        assert parse_chord(root) == f"{root}:maj"
+        assert parse_chord(root + "min") == f"{root}:min"
+        assert parse_chord(root + "m") == f"{root}:min"
 
+
+def test_normalized_chord_parsing():
+    from model.chord_vocab import ROOTS, QUALITIES
+
+    for root in ROOTS:
+        for quality in QUALITIES:
+            chord = f"{root}:{quality}"
+            assert parse_chord(chord) == chord
+
+
+def test_accidental_notation_compatibility():
+    assert parse_chord("Ebmin") == "D#:min"
+    assert parse_chord("Dsmin") == "D#:min"
+    assert parse_chord("D#min") == "D#:min"
+    assert parse_chord("Csus4") == "C:sus4"
+    assert parse_chord("Fsmin") == "F#:min"
+    
 if __name__ == "__main__":
     test_round_trip()
     test_uniqueness()

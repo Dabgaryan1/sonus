@@ -71,14 +71,15 @@ def test_encoder_to_sliding_window():
 def test_special_tokens_and_short_progressions():
     chord_to_id, _ = load_vocab()
 
-    raw_chords = ["C", "Am", "F", "G", "C", "Amin"]
+    
+    raw_chords = ["C", "invalid_chord", "F", "G", "C", "Amin"]
 
     encoded = [
         encode_chord(chord, chord_to_id)
         for chord in raw_chords
     ]
 
-    # "Am" is unsupported and maps to <UNK>.
+    # Unsupported chord labels map to <UNK>.
     assert encoded[1] == chord_to_id["<UNK>"]
 
     dataset = ChordWindowDataset(
@@ -113,9 +114,9 @@ def test_special_token_targets():
     chord_to_id, _ = load_vocab()
 
     # C, F, G, and D are valid chords.
-    # "Am" is unsupported and becomes <UNK>.
+    # Unsupported chord labels map to <UNK>.
     # "N" represents <NC>.
-    raw_chords = ["C", "F", "G", "Am", "N", "D"]
+    raw_chords = ["C", "F", "G", "invalid_chord", "N", "D"]
 
     encoded = [
         encode_chord(chord, chord_to_id)

@@ -49,19 +49,30 @@ TAG_RE = re.compile(r"^<.*>$")
 
 
 def classify_suffix(suffix):
+    # Support standardized chord labels.
+    if suffix.startswith(":"):
+        suffix = suffix[1:]
+
     if suffix == "":
         return "maj"
+
+    # Support common minor chord notation.
+    if suffix == "m":
+        return "min"
+
     if suffix in VALID_QUALITIES:
         return suffix
+
     if suffix in DROPPED_QUALITIES:
         return "<DROP>"
+
     return QUALITY_COLLAPSE.get(suffix)
 
 
 def split_root_quality(token):
     # e.g. "Fsmin" (F#, min) vs "Csus4" (C, sus4) - both start "Cs"/"Fs",
     # so only consume the accidental if what's left is a real quality.
-    if len(token) >= 2 and token[1] in ("s", "b"):
+    if len(token) >= 2 and token[1] in ("s", "b", "#"):
         candidate_root, candidate_rest = token[:2], token[2:]
         quality = classify_suffix(candidate_rest)
         if quality is not None:
