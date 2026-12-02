@@ -2,5 +2,9 @@ fastapi[standard]
 datasets
 pandas
 torch
+pretty_midi==0.2.11.post0
+python-multipart
+httpx
+pytest
 music21
 ollama
