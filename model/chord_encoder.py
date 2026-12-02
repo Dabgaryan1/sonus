@@ -1,4 +1,9 @@
-from chord_parser import parse_chord
+# same fix as chord_parser.py, 
+# for whether file is run on its own or imported outside model folder
+try:
+    from .chord_parser import parse_chord
+except ImportError:
+    from chord_parser import parse_chord
 
 
 def encode_chord(raw_label, chord_to_id):
