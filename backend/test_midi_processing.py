@@ -226,6 +226,98 @@ def test_empty_midi_and_drums():
 
         print("Empty MIDI and drum-track handling OK")
 
+def test_separate_melody_track(tmp_path):
+    midi = pretty_midi.PrettyMIDI()
+
+    chords = pretty_midi.Instrument(program=0, name="Chords")
+    melody = pretty_midi.Instrument(program=0, name="Melody")
+
+    # F major accompaniment.
+    for pitch in [53, 57, 60]:
+        chords.notes.append(
+            pretty_midi.Note(
+                velocity=100,
+                pitch=pitch,
+                start=0.0,
+                end=1.0
+            )
+        )
+
+    # Additional melody note outside the F major triad.
+    melody.notes.append(
+        pretty_midi.Note(
+            velocity=100,
+            pitch=76,
+            start=0.0,
+            end=1.0
+        )
+    )
+
+    midi.instruments.extend([chords, melody])
+
+    path = tmp_path / "melody_test.mid"
+    midi.write(str(path))
+
+    progression = extract_chord_progression(path)
+
+    assert len(progression) == 1
+    assert progression[0]["chord"] == "F"
+
+
+def test_adjacent_repeated_chords(tmp_path):
+    midi = pretty_midi.PrettyMIDI()
+    instrument = pretty_midi.Instrument(program=0)
+
+    for start, end in [(0.0, 0.98), (1.0, 1.98)]:
+        for pitch in [60, 64, 67]:
+            instrument.notes.append(
+                pretty_midi.Note(
+                    velocity=100,
+                    pitch=pitch,
+                    start=start,
+                    end=end
+                )
+            )
+
+    midi.instruments.append(instrument)
+
+    path = tmp_path / "repeated_chords.mid"
+    midi.write(str(path))
+
+    progression = extract_chord_progression(path)
+
+    assert len(progression) == 1
+    assert progression[0]["chord"] == "C"
+    assert abs(progression[0]["start"] - 0.0) < 0.01
+    assert abs(progression[0]["end"] - 1.98) < 0.01
+
+
+def test_repeated_chords_separated_by_rest(tmp_path):
+    midi = pretty_midi.PrettyMIDI()
+    instrument = pretty_midi.Instrument(program=0)
+
+    for start, end in [(0.0, 1.0), (2.0, 3.0)]:
+        for pitch in [60, 64, 67]:
+            instrument.notes.append(
+                pretty_midi.Note(
+                    velocity=100,
+                    pitch=pitch,
+                    start=start,
+                    end=end
+                )
+            )
+
+    midi.instruments.append(instrument)
+
+    path = tmp_path / "chord_rest.mid"
+    midi.write(str(path))
+
+    progression = extract_chord_progression(path)
+
+    assert len(progression) == 2
+    assert [item["chord"] for item in progression] == ["C", "C"]
+
+
 if __name__ == "__main__":
     test_extract_midi_notes()
     test_group_notes_by_time()

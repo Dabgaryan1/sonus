@@ -121,30 +121,89 @@ def identify_chord(pitches):
 
     return None
 
+def select_harmonic_notes(notes, tolerance=0.05):
+    """
+    Prioritize tracks containing recognizable chords over
+    monophonic melody tracks.
+
+    Fall back to all notes if no harmonic track is found.
+    """
+    tracks = {}
+
+    for note in notes:
+        instrument = note["instrument"]
+        tracks.setdefault(instrument, []).append(note)
+
+    harmonic_tracks = []
+
+    for track_notes in tracks.values():
+        groups = group_notes_by_time(
+            track_notes,
+            tolerance=tolerance
+        )
+
+        recognized = sum(
+            identify_chord(group["pitches"]) is not None
+            for group in groups
+        )
+
+        if groups and recognized / len(groups) >= 0.5:
+            harmonic_tracks.extend(track_notes)
+
+    return harmonic_tracks if harmonic_tracks else notes
 
 def extract_chord_progression(midi_path, tolerance=0.05):
     """
     Extract a chord progression from a MIDI file.
 
-    Returns raw chord labels compatible with Hanna's
-    encoder, along with start/end times.
+    Prioritize harmonic tracks and consolidate adjacent
+    repetitions of the same chord.
+
+    Returns raw chord labels compatible with the encoder,
+    along with start/end times.
     """
     notes = extract_midi_notes(midi_path)
-    groups = group_notes_by_time(notes, tolerance=tolerance)
+
+    notes = select_harmonic_notes(
+        notes,
+        tolerance=tolerance
+    )
+
+    groups = group_notes_by_time(
+        notes,
+        tolerance=tolerance
+    )
 
     progression = []
+    previous_group_recognized = False
 
     for group in groups:
         chord = identify_chord(group["pitches"])
 
-        # Skip note groups that cannot be identified.
         if chord is None:
+            previous_group_recognized = False
             continue
 
-        progression.append({
-            "chord": chord,
-            "start": group["start"],
-            "end": group["end"]
-        })
+        # Merge adjacent repetitions of the same harmony
+        # when separated by only a short gap.
+        if (
+            progression
+            and previous_group_recognized
+            and progression[-1]["chord"] == chord
+            and group["start"] - progression[-1]["end"]
+            <= tolerance
+        ):
+            progression[-1]["end"] = max(
+                progression[-1]["end"],
+                group["end"]
+            )
+        else:
+            progression.append({
+                "chord": chord,
+                "start": group["start"],
+                "end": group["end"]
+            })
+
+        previous_group_recognized = True
 
     return progression
