@@ -13,6 +13,7 @@ from fastapi import FastAPI, HTTPException, UploadFile, File
 from pydantic import BaseModel
 
 from .midi_processing import extract_chord_progression
+from .explanations import generate_explanations
 
 DATABASE_PATH = os.getenv("SONUS_DB_PATH", "sonus.db")
 app = FastAPI(title="Sonus API")
@@ -400,17 +401,26 @@ async def analyze_midi(file: UploadFile = File(...)):
             detail="LSTM prediction failed"
         ) from error
 
-    # Preserve the prediction data and provide the explanation
-    # field required by the frontend.
-    # TODO: Connect Daniel's explanation engine.
-    suggestions = [
-        {
-            "chord": prediction["chord"],
-            "probability": prediction["probability"],
-            "explanation": "Explanation currently unavailable."
-        }
-        for prediction in predictions
+    # Generate explanations for the predicted chords
+    recommmendedChords = [
+        prediction["chord"] for prediction in predictions
     ]
+
+    normalizedChords = [
+        item["chord"] for item in normalized_progression
+    ]
+
+    explanations = generate_explanations(normalizedChords, recommmendedChords)
+
+    #combine predictions with their explanations
+    suggestions = []
+
+    for prediction, explanation in zip(predictions, explanations):
+        suggestions.append({
+        "chord": prediction["chord"],
+        "probability": prediction["probability"],
+        "explanation": explanation
+    })
 
     # Save the progression after successful analysis.
     with closing(sqlite3.connect(DATABASE_PATH)) as connection:

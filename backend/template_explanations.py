@@ -1,4 +1,5 @@
 from music21 import harmony #harmony module contains tools for working with chords and harmonic relationships
+from music21 import pitch
 
 #Helper function to convert standardized chord labels into music21 format
 def convert_chord_label(chord):
@@ -34,10 +35,18 @@ def get_chord_notes(chord):
 
 #get shared notes between previous and predicted chords
 def get_shared_notes(previousChord, predictedChord):
-    previousNotes = set(get_chord_notes(previousChord))
-    predictedNotes = set(get_chord_notes(predictedChord))
+    previousNotes = get_chord_notes(previousChord)
+    predictedNotes = get_chord_notes(predictedChord)
 
-    return previousNotes.intersection(predictedNotes)
+    predictedPitchClasses = {
+        pitch.Pitch(note).pitchClass
+        for note in predictedNotes
+    }
+
+    return {
+        note for note in previousNotes
+        if pitch.Pitch(note).pitchClass in predictedPitchClasses
+    }
 
 
 #template based explanations
