@@ -1,70 +1,169 @@
-# Sonus Frontend
 
-React + Vite (JavaScript) UI for Sonus. Upload a MIDI file, see the detected chord progression on a piano roll, and get three suggested next chords with explanations.
+# SONUS Frontend
+
+The SONUS frontend is built with React and Vite. Users can upload MIDI files, visualize detected chord progressions, and explore three AI-generated next-chord recommendations with musical explanations.
 
 ## Setup
 
-Requires [Node.js](https://nodejs.org/) 18 or newer.
+Requires Node.js and npm.
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-Open the URL Vite prints (usually `http://localhost:5173`). Use **Try a sample progression** on the upload screen if you don't have a MIDI file handy.
+Open the URL provided by Vite, usually:
 
-## Mock mode vs. the real backend
+http://localhost:5173
 
-The backend endpoint doesn't exist yet, so the UI uses **mock data by default** (see [src/api/mock.js](src/api/mock.js)). A "Mock data" badge appears in the status bar while it's on.
+Select **Try a sample progression** if you do not have a MIDI file available.
 
-To use the FastAPI backend instead:
+## Mock Mode and Real Backend
 
-1. Copy `.env.example` to `.env` and set `VITE_USE_MOCK=false`.
-2. Start the backend from the repo root: `fastapi dev backend/main.py`.
-3. Run `npm run dev`. Vite forwards `/api/*` requests to `http://127.0.0.1:8000`.
+The frontend supports two analysis modes:
 
-## API contract
+- Mock mode: Uses built-in sample recommendations for independent UI development.
+- Real backend mode: Sends MIDI uploads to FastAPI for actual chord detection, LSTM predictions, and explanations.
 
-The frontend expects one endpoint:
+Mock mode is enabled by default unless `VITE_USE_MOCK=false` is configured.
 
-**`POST /api/analyze`**: multipart form upload with the MIDI file in a field named `file`.
+### Connect to the Real Backend
+
+Start FastAPI from the repository root:
+
+```bash
+python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+Then start the frontend.
+
+Windows (PowerShell):
+
+```powershell
+$env:VITE_USE_MOCK = "false"
+npm run dev
+```
+
+macOS/Linux:
+
+```bash
+VITE_USE_MOCK=false npm run dev
+```
+
+Alternatively, copy `.env.example` to `.env` and set:
+
+```text
+VITE_USE_MOCK=false
+```
+
+Vite forwards `/api/` requests to the FastAPI backend at port 8000.
+
+## API Contract
+
+### POST /api/analyze
+
+Accepts a multipart MIDI file upload using the field name `file`.
+
+Example response:
 
 ```json
 {
+  "session_id": 1,
   "progression": [
     { "chord": "A:min", "start": 0.0, "end": 2.4 },
-    { "chord": "F:maj", "start": 2.4, "end": 4.8 }
+    { "chord": "F:maj", "start": 2.4, "end": 4.8 },
+    { "chord": "C:maj", "start": 4.8, "end": 7.2 },
+    { "chord": "G:maj", "start": 7.2, "end": 9.6 }
   ],
   "suggestions": [
-    { "chord": "A:min", "probability": 0.46, "explanation": "..." },
-    { "chord": "E:min", "probability": 0.21, "explanation": "..." },
-    { "chord": "C:maj", "probability": 0.14, "explanation": "..." }
+    {
+      "chord": "A:min",
+      "probability": 0.7672,
+      "explanation": "Example musical explanation."
+    },
+    {
+      "chord": "F:maj",
+      "probability": 0.1006,
+      "explanation": "Example musical explanation."
+    },
+    {
+      "chord": "C:maj",
+      "probability": 0.0887,
+      "explanation": "Example musical explanation."
+    }
   ],
   "key": null
 }
 ```
 
-- `chord` uses the shared vocabulary format from `model/chord_vocab.py` (`ROOT:quality`).
-- `start` and `end` are in seconds from the start of the file.
-- `probability` is the LSTM's softmax output for that chord.
-- `explanation` is one per suggestion. (The current prototype in `backend/explanations.py` returns a single block of text for all three, so it will need to be split.)
-- `key` is optional and can be `null` until key detection exists.
-- On failure, return an HTTP error with a JSON `detail` string. The UI shows it to the user.
+### Response Fields
 
-The mock response in [src/api/mock.js](src/api/mock.js) follows this shape.
+- `session_id`: Identifier for the saved analysis session.
+- `progression`: Detected chords and their timestamps.
+- `chord`: Shared vocabulary label using the ROOT:quality format.
+- `start` and `end`: Chord timestamps in seconds.
+- `probability`: LSTM softmax probability.
+- `explanation`: Rule-based musical explanation with optional Ollama-generated creative guidance.
+- `key`: Reserved for musical key information; currently null.
+
+Errors are returned using an HTTP error status and a JSON `detail` message, which is displayed in the interface.
+
+## User Interface Features
+
+- MIDI upload and drag-and-drop
+- Built-in sample progression
+- Interactive piano roll
+- Detected chord progression display
+- Top-3 recommendation cards
+- Prediction probabilities
+- Musical explanations
+- Recommended chord previews
+- Session reset and file replacement
+- Loading and error states
+
+Selecting a recommendation previews the chord without permanently modifying the uploaded progression.
+
+## Production Build
+
+Windows (PowerShell):
+
+```powershell
+$env:VITE_USE_MOCK = "false"
+npm run build
+```
+
+macOS/Linux:
+
+```bash
+VITE_USE_MOCK=false npm run build
+```
+
+The compiled frontend is generated in `dist/`.
+
+The production build also supports the Electron desktop application, which communicates directly with the local FastAPI backend.
 
 ## Structure
 
 ```text
 src/
-├── App.jsx               # Page layout and upload → analyze → suggest flow
-├── api/
-│   ├── client.js         # analyzeMidi(): calls the backend or the mock
-│   └── mock.js           # Fake analysis used until the backend is ready
-├── lib/
-│   ├── chords.js         # Chord formatting ("A:min" → "Am") and chord tones
-│   └── midi.js           # Reads MIDI in the browser for the piano roll
-├── components/           # Header, Dropzone, FileCard, PianoRoll, ProgressionStrip, Suggestions, StatusBar
-└── styles/global.css     # Color and font tokens, buttons
+|-- App.jsx
+|-- api/
+|   |-- client.js
+|   |-- mock.js
+|-- lib/
+|   |-- chords.js
+|   |-- midi.js
+|-- components/
+|   |-- Header.jsx
+|   |-- Dropzone.jsx
+|   |-- FileCard.jsx
+|   |-- PianoRoll.jsx
+|   |-- ProgressionStrip.jsx
+|   |-- Suggestions.jsx
+|   |-- StatusBar.jsx
+|-- styles/
+    |-- global.css
 ```
+
+See the root README for backend setup, model information, Electron packaging, and project-wide testing instructions.
