@@ -324,11 +324,23 @@ async def analyze_midi(file: UploadFile = File(...)):
             tolerance=0.05
         )
 
+    except (IndexError, EOFError, ValueError) as error:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "This MIDI file contains invalid or incomplete data. "
+                "Try exporting it again from your DAW."
+            )
+        ) from error
+
     except Exception as error:
         raise HTTPException(
             status_code=400,
-            detail=f"MIDI processing failed: {error}"
-        )
+            detail=(
+                "This MIDI file could not be processed. "
+                "Please try another MIDI file."
+            )
+        ) from error
 
     finally:
         if temporary_path is not None:
@@ -339,7 +351,11 @@ async def analyze_midi(file: UploadFile = File(...)):
     if not progression:
         raise HTTPException(
             status_code=400,
-            detail="No recognizable chords found"
+            detail=(
+                "No recognizable chords were detected. "
+                "Please upload a MIDI file containing a chord "
+                "progression rather than a melody alone."
+            )
         )
 
     # Preserve raw labels for LSTM inference.

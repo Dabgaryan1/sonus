@@ -207,3 +207,97 @@ def test_api_analyze_sharp_chords(tmp_path, monkeypatch):
     assert len(data["suggestions"]) == 3
 
     print("Sharp chord API integration OK")
+
+
+def test_api_analyze_malformed_metadata(tmp_path, monkeypatch):
+    database_path = str(tmp_path / "malformed_test.db")
+    monkeypatch.setenv("SONUS_DB_PATH", database_path)
+
+    from backend import main
+
+    monkeypatch.setattr(main, "DATABASE_PATH", database_path)
+    main.initialize_database()
+
+    # Construct a MIDI file with an incomplete time signature
+    # event, reproducing Daniel's reported parsing error.
+    header = bytes.fromhex(
+        "4d546864 00000006 0000 0001 01e0"
+    )
+
+    track_data = bytes.fromhex(
+        "00 ff 58 02 04 02 "
+        "00 ff 2f 00"
+    )
+
+    track = (
+        b"MTrk"
+        + len(track_data).to_bytes(4, "big")
+        + track_data
+    )
+
+    with TestClient(main.app) as client:
+        response = client.post(
+            "/api/analyze",
+            files={
+                "file": (
+                    "malformed.mid",
+                    header + track,
+                    "audio/midi"
+                )
+            }
+        )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "This MIDI file contains invalid or incomplete data. "
+        "Try exporting it again from your DAW."
+    )
+
+
+def test_api_analyze_melody_only(tmp_path, monkeypatch):
+    database_path = str(tmp_path / "melody_test.db")
+    monkeypatch.setenv("SONUS_DB_PATH", database_path)
+
+    from backend import main
+
+    monkeypatch.setattr(main, "DATABASE_PATH", database_path)
+    main.initialize_database()
+
+    midi = pretty_midi.PrettyMIDI()
+    instrument = pretty_midi.Instrument(program=0)
+
+    # Sequential melody notes without simultaneous chords.
+    for index, pitch in enumerate([60, 62, 64, 65, 67, 69]):
+        instrument.notes.append(
+            pretty_midi.Note(
+                velocity=100,
+                pitch=pitch,
+                start=index * 0.5,
+                end=index * 0.5 + 0.4
+            )
+        )
+
+    midi.instruments.append(instrument)
+
+    midi_path = tmp_path / "melody_only.mid"
+    midi.write(str(midi_path))
+
+    with TestClient(main.app) as client:
+        with midi_path.open("rb") as midi_file:
+            response = client.post(
+                "/api/analyze",
+                files={
+                    "file": (
+                        "melody_only.mid",
+                        midi_file,
+                        "audio/midi"
+                    )
+                }
+            )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "No recognizable chords were detected. "
+        "Please upload a MIDI file containing a chord "
+        "progression rather than a melody alone."
+    )
