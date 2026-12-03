@@ -8,6 +8,10 @@ node_modules/
 dist/
 data/*.csv
 
+#Generated builds
+build/
+dist/
+
 # Local databases
 *.db
 *.db-journal
