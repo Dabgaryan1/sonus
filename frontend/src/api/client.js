@@ -1,5 +1,9 @@
 import { mockAnalyze } from "./mock";
 
+const API_BASE_URL = window.location.protocol === "file:"
+    ? "http://127.0.0.1:8000"
+    : "";
+
 /** Mock mode is on unless VITE_USE_MOCK=false is set (see .env.example). */
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== "false";
 
@@ -18,7 +22,10 @@ export async function analyzeMidi(file, midi) {
 
   let res;
   try {
-    res = await fetch("/api/analyze", { method: "POST", body });
+    res = await fetch(`${API_BASE_URL}/api/analyze`, {
+    method: "POST",
+    body
+    });
   } catch {
     throw new Error("Couldn't reach the Sonus backend. Is the FastAPI server running?");
   }
