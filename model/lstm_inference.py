@@ -40,7 +40,9 @@ def predict_next_chords(progression, top_k=3, weights_path=None):
 
     chord_to_id, id_to_chord = load_vocab()
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    # Use CPU inference for consistent desktop compatibility.
+    # The trained LSTM is lightweight and does not require GPU acceleration.
+    device = torch.device("cpu")
 
     checkpoint_path = (
         Path(weights_path)

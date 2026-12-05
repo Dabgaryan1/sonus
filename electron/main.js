@@ -47,16 +47,25 @@ app.on("window-all-closed", () => {
     }
 });
 
-//starts FastAPI
 function startBackend() {
+    // Store the database in a writable application data directory.
+    const databasePath = path.join(
+        app.getPath("userData"),
+        "sonus.db"
+    );
+
     backendProcess = spawn(backendPath, [], {
         windowsHide: true,
-        stdio: "inherit"
+        stdio: "inherit",
+        env: {
+            ...process.env,
+            SONUS_DB_PATH: databasePath
+        }
     });
 
     backendProcess.on("error", (error) => {
         console.error(error);
-    })
+    });
 }
 
 //stops backend when app is closed

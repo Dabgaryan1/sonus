@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import "./Dropzone.css";
 
-const SAMPLE_URL = "/samples/am-f-c-g.mid";
+import sampleMidiUrl from "../assets/am-f-c-g.mid?url&inline";
 
 export function Dropzone({ onFile, busy, error }) {
   const [over, setOver] = useState(false);
@@ -13,14 +13,30 @@ export function Dropzone({ onFile, busy, error }) {
   }
 
   async function loadSample() {
-    const res = await fetch(SAMPLE_URL);
+  try {
+    const res = await fetch(sampleMidiUrl);
+
     if (!res.ok) {
-      onFile(new File([], "am-f-c-g.mid", { type: "audio/midi" }));
-      return;
+      throw new Error("Sample MIDI could not be loaded");
     }
+
     const blob = await res.blob();
-    onFile(new File([blob], "am-f-c-g.mid", { type: "audio/midi" }));
+
+    onFile(
+      new File([blob], "am-f-c-g.mid", {
+        type: "audio/midi"
+      })
+    );
+  } catch (error) {
+    console.error("Failed to load sample MIDI:", error);
+
+    onFile(
+      new File([], "am-f-c-g.mid", {
+        type: "audio/midi"
+      })
+    );
   }
+}
 
   return (
     <div
