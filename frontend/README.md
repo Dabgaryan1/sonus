@@ -114,6 +114,7 @@ Errors are returned using an HTTP error status and a JSON `detail` message, whic
 - MIDI upload and drag-and-drop
 - Built-in sample progression
 - Interactive piano roll
+- Playback with play/pause, stop, and previous/next chord controls
 - Detected chord progression display
 - Top-3 recommendation cards
 - Prediction probabilities
@@ -123,6 +124,20 @@ Errors are returned using an HTTP error status and a JSON `detail` message, whic
 - Loading and error states
 
 Selecting a recommendation previews the chord without permanently modifying the uploaded progression.
+
+## Playback
+
+The piano roll can play the uploaded MIDI in the browser using [Tone.js](https://tonejs.github.io/).
+
+- **Play/Pause** starts or pauses playback. The spacebar does the same.
+- **Stop** returns to the beginning.
+- **Previous/Next** jumps between detected chords, or between bars before chord detection finishes.
+- Clicking anywhere on the piano roll plays from that position.
+- The selected recommendation plays as a one-bar chord after the input ends.
+
+A moving playhead shows the current position, and the chord being played is highlighted in the chord lane.
+
+Playback uses a built-in synthesizer, so no audio files are downloaded. Drum tracks are not played.
 
 ## Production Build
 
@@ -154,11 +169,13 @@ src/
 |-- lib/
 |   |-- chords.js
 |   |-- midi.js
+|   |-- usePlayback.js
 |-- components/
 |   |-- Header.jsx
 |   |-- Dropzone.jsx
 |   |-- FileCard.jsx
 |   |-- PianoRoll.jsx
+|   |-- PlaybackControls.jsx
 |   |-- ProgressionStrip.jsx
 |   |-- Suggestions.jsx
 |   |-- StatusBar.jsx

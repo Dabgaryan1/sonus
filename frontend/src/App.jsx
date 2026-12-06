@@ -4,10 +4,12 @@ import { Dropzone } from "./components/Dropzone";
 import { FileCard } from "./components/FileCard";
 import { Header } from "./components/Header";
 import { PianoRoll } from "./components/PianoRoll";
+import { PlaybackControls } from "./components/PlaybackControls";
 import { ProgressionStrip } from "./components/ProgressionStrip";
 import { StatusBar } from "./components/StatusBar";
 import { Suggestions } from "./components/Suggestions";
 import { MIDI_EXTENSIONS, parseMidiFile } from "./lib/midi";
+import { usePlayback } from "./lib/usePlayback";
 import "./App.css";
 
 // phase: "empty" → "reading" → "analyzing" → "done", or "error" at any point.
@@ -94,6 +96,8 @@ export default function App() {
   }
 
   const status = statusFor(phase, midi, analysis, error);
+  const progression = analysis?.progression ?? null;
+  const playback = usePlayback(midi, progression, suggestion);
 
   return (
     <div className="app">
@@ -110,14 +114,16 @@ export default function App() {
             {midi ? (
               <>
                 <FileCard midi={midi} onReplace={handleFile} onRemove={reset} />
+                <PlaybackControls midi={midi} playback={playback} hasChords={Boolean(progression?.length)} />
                 <PianoRoll
                   midi={midi}
-                  progression={analysis?.progression ?? null}
+                  progression={progression}
                   suggestion={suggestion}
                   analyzing={analyzing}
+                  playback={playback}
                 />
                 <ProgressionStrip
-                  progression={analysis?.progression ?? null}
+                  progression={progression}
                   suggestion={suggestion}
                   analyzing={analyzing}
                   keyName={analysis?.key}

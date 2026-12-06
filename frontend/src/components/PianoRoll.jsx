@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { chordPitches, formatChord, pitchName } from "../lib/chords";
+import { formatChord, pitchName, previewChord } from "../lib/chords";
 import "./PianoRoll.css";
 
 const RULER_H = 20;
@@ -13,10 +13,16 @@ const BLACK_KEYS = new Set([1, 3, 6, 8, 10]);
 /**
  * Piano roll of the uploaded MIDI, with a chord lane on top.
  * `suggestion` (e.g. "F:maj") is previewed as dashed notes for one bar after the input ends.
+ * `playback` (from usePlayback) drives the playhead; clicking the ruler or chord lane seeks.
  */
-export function PianoRoll({ midi, progression, suggestion, analyzing }) {
+export function PianoRoll({ midi, progression, suggestion, analyzing, playback }) {
   const scrollRef = useRef(null);
+  const playheadRef = useRef(null);
+  const hoverRef = useRef(null);
   const [viewWidth, setViewWidth] = useState(640);
+  // Index of the chord segment under the playhead while playing, "ghost" for the suggestion, or null.
+  const [activeChord, setActiveChord] = useState(null);
+  const { subscribe, seek, isPlaying } = playback;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -27,19 +33,11 @@ export function PianoRoll({ midi, progression, suggestion, analyzing }) {
   }, []);
 
   const layout = useMemo(() => {
-    const { beatsPerBar, endBeat, notes } = midi;
+    const { beatsPerBar, notes } = midi;
 
-    // The suggested chord is previewed for one bar, starting on the next beat after the input.
-    const ghostStart = Math.ceil(endBeat - 1e-6);
-    const ghostEnd = ghostStart + beatsPerBar;
+    const { start: ghostStart, end: ghostEnd, pitches: ghostPitches } = previewChord(midi, suggestion);
     const totalBeats = Math.ceil(ghostEnd / beatsPerBar - 1e-6) * beatsPerBar;
     const pxPerBeat = Math.max(MIN_PX_PER_BEAT, viewWidth / totalBeats);
-
-    // Voice the preview chord near the register of the last bar of input.
-    const tail = notes.filter((n) => n.start + n.duration > endBeat - beatsPerBar);
-    const source = tail.length ? tail : notes;
-    const center = source.reduce((sum, n) => sum + n.pitch, 0) / source.length;
-    const ghostPitches = suggestion ? chordPitches(suggestion, Math.round(center)) : [];
 
     let lo = 127;
     let hi = 0;
@@ -89,6 +87,48 @@ export function PianoRoll({ midi, progression, suggestion, analyzing }) {
     if (el && suggestion) el.scrollLeft = el.scrollWidth;
   }, [suggestion]);
 
+  // Move the playhead every frame without re-rendering, and follow it while playing.
+  useEffect(
+    () =>
+      subscribe((beats) => {
+        const x = beats * layout.pxPerBeat;
+        playheadRef.current?.setAttribute("transform", `translate(${x} 0)`);
+
+        const el = scrollRef.current;
+        if (isPlaying && el && (x < el.scrollLeft || x > el.scrollLeft + el.clientWidth - 24)) {
+          el.scrollLeft = x - 24;
+        }
+
+        let active = null;
+        if (isPlaying) {
+          if (suggestion && beats >= layout.ghostStart && beats < layout.ghostEnd) active = "ghost";
+          else {
+            const i = layout.segments.findIndex((seg) => beats >= seg.start && beats < seg.end);
+            if (i !== -1) active = i;
+          }
+        }
+        setActiveChord(active);
+      }),
+    [subscribe, layout, isPlaying, suggestion],
+  );
+
+  // Clicking anywhere on the roll plays from that point; a faint line previews where.
+  const beatAt = (e) => (e.clientX - e.currentTarget.getBoundingClientRect().left) / layout.pxPerBeat;
+
+  function handleSeek(e) {
+    seek(beatAt(e));
+  }
+
+  function showHover(e) {
+    const x = Math.min(beatAt(e), playback.durationBeats) * layout.pxPerBeat;
+    hoverRef.current?.setAttribute("transform", `translate(${x} 0)`);
+    hoverRef.current?.setAttribute("visibility", "visible");
+  }
+
+  function hideHover() {
+    hoverRef.current?.setAttribute("visibility", "hidden");
+  }
+
   const { lo, hi, rows, rowH, pxPerBeat: ppb, width, height, totalBeats, ghostStart, ghostEnd } = layout;
   const y = (pitch) => HEADER_H + (hi - pitch) * rowH;
   const pitchesDesc = Array.from({ length: rows }, (_, i) => hi - i);
@@ -124,7 +164,16 @@ export function PianoRoll({ midi, progression, suggestion, analyzing }) {
         </svg>
 
         <div className="roll-scroll" ref={scrollRef}>
-          <svg width={width} height={height} role="img" aria-label={`${midi.noteCount} notes across ${midi.bars} bars`}>
+          <svg
+            className="roll-canvas"
+            width={width}
+            height={height}
+            role="img"
+            aria-label={`${midi.noteCount} notes across ${midi.bars} bars. Click to play from a point.`}
+            onClick={handleSeek}
+            onMouseMove={showHover}
+            onMouseLeave={hideHover}
+          >
             <defs>
               <pattern id="roll-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
                 <line x1="0" y1="0" x2="0" y2="6" className="hatch-line" />
@@ -186,7 +235,7 @@ export function PianoRoll({ midi, progression, suggestion, analyzing }) {
               if (w <= 0) return null;
               return (
                 <g key={i}>
-                  <rect className="lane-chord" x={x} y={RULER_H + 4} width={w} height={LANE_H - 8} rx={2} />
+                  <rect className={`lane-chord${activeChord === i ? " is-active" : ""}`} x={x} y={RULER_H + 4} width={w} height={LANE_H - 8} rx={2} />
                   {w > 22 && (
                     <text className="lane-chord-label" x={x + 6} y={RULER_H + LANE_H / 2 + 4}>
                       {seg.label}
@@ -198,7 +247,7 @@ export function PianoRoll({ midi, progression, suggestion, analyzing }) {
             {suggestion && (
               <g>
                 <rect
-                  className="lane-ghost"
+                  className={`lane-ghost${activeChord === "ghost" ? " is-active" : ""}`}
                   x={ghostStart * ppb + 2}
                   y={RULER_H + 4}
                   width={(ghostEnd - ghostStart) * ppb - 4}
@@ -245,6 +294,15 @@ export function PianoRoll({ midi, progression, suggestion, analyzing }) {
                 End of input
               </text>
             )}
+
+            {/* Where a click would seek to */}
+            <line ref={hoverRef} className="seek-hover" x1={0} x2={0} y1={0} y2={height} visibility="hidden" />
+
+            {/* Playhead, positioned by the subscription above */}
+            <g ref={playheadRef} className="playhead" aria-hidden="true">
+              <line x1={0} x2={0} y1={0} y2={height} />
+              <path d="M-5 0h10l-5 6z" />
+            </g>
           </svg>
         </div>
       </div>

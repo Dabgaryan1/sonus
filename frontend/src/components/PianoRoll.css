@@ -165,3 +165,36 @@
   background: var(--accent-wash);
   border: 1px dashed var(--accent);
 }
+
+.lane-chord.is-active {
+  fill: var(--accent-wash);
+  stroke: var(--accent);
+}
+
+.lane-ghost.is-active {
+  fill: rgba(165, 148, 255, 0.28);
+}
+
+.roll-canvas {
+  cursor: pointer;
+}
+
+.seek-hover {
+  stroke: var(--text);
+  stroke-width: 1;
+  stroke-opacity: 0.35;
+  pointer-events: none;
+}
+
+.playhead {
+  pointer-events: none;
+}
+
+.playhead line {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.playhead path {
+  fill: var(--text);
+}

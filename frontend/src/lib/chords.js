@@ -84,3 +84,20 @@ export function chordPitches(chord, center = 60) {
 export function pitchName(pitch) {
   return `${ROOTS[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 }
+
+/**
+ * Where and how the suggested chord is previewed after the input: one bar, starting on the
+ * next beat after the last note, voiced near the register of the last bar of input.
+ * Shared by the piano roll (what you see) and playback (what you hear).
+ */
+export function previewChord(midi, suggestion) {
+  const { beatsPerBar, endBeat, notes } = midi;
+  const start = Math.ceil(endBeat - 1e-6);
+  const end = start + beatsPerBar;
+  if (!suggestion) return { start, end, pitches: [] };
+
+  const tail = notes.filter((n) => n.start + n.duration > endBeat - beatsPerBar);
+  const source = tail.length ? tail : notes;
+  const center = source.reduce((sum, n) => sum + n.pitch, 0) / source.length;
+  return { start, end, pitches: chordPitches(suggestion, Math.round(center)) };
+}
