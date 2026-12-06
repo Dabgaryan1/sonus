@@ -1,7 +1,9 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+
 fastapi[standard]
 datasets
 pandas
-torch
+torch==2.14.1+cpu
 pretty_midi==0.2.11.post0
 python-multipart
 httpx
