@@ -21,3 +21,8 @@ dist/
 # Generated files
 backend/generated/
 notebooks/data/
+
+# IJCAI research - generated artifacts
+research/results/
+research/checkpoints/
+research/figures/
