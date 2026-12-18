@@ -193,3 +193,78 @@ prediction uncertainty, and harmonic diversity.
   of creativity.
 - Do not present preliminary findings as final results.
 - Document any differences in model training conditions.
+
+
+## Transition Surprisal Analysis
+
+Statistical novelty is measured using training-corpus
+bigram transition surprisal with additive smoothing.
+
+### Implementation
+
+- `transition_surprisal.py`: Transition counts, smoothed
+  probabilities, and surprisal calculations.
+- `build_transition_counts.py`: Generate and save training
+  transition statistics.
+- `run_surprisal_analysis.py`: Analyze prediction CSVs.
+- `test_transition_surprisal.py`: Mathematical unit tests.
+- `test_surprisal_integration.py`: Integration tests.
+
+### Build Training Transition Counts
+
+    python -m research.build_transition_counts
+
+This only needs to be repeated if the training dataset,
+vocabulary, or preprocessing rules change.
+
+### Analyze Predictions
+
+    python -m research.run_surprisal_analysis
+
+Analyze a different prediction file:
+
+    python -m research.run_surprisal_analysis --predictions research/results/predictions.csv
+
+### Smoothing Sensitivity Analysis
+
+    python -m research.run_surprisal_analysis --alpha 0.1
+    python -m research.run_surprisal_analysis --alpha 1
+    python -m research.run_surprisal_analysis --alpha 10
+
+The default smoothing parameter is alpha = 1.
+
+### Training Corpus Statistics
+
+| Metric | Result |
+|---|---:|
+| Usable training songs | 540,678 |
+| Valid adjacent transitions | 40,458,582 |
+| Unique observed transitions | 11,631 |
+| Possible ordered transitions | 17,424 |
+| Transition coverage | 66.7528% |
+
+### Preliminary Statistical Novelty Results
+
+Existing LSTM-4 checkpoint, 100 validation songs,
+6,864 prediction records, alpha = 1:
+
+| Metric | Result |
+|---|---:|
+| Mean Top-1 surprisal | 3.2771 bits |
+| Mean rank-2 surprisal | 3.1166 bits |
+| Mean rank-3 surprisal | 3.8080 bits |
+| Mean recommendation surprisal | 3.4006 bits |
+| Mean ground-truth surprisal | 3.6640 bits |
+| Unseen transition rate | 0.0000% |
+
+These are preliminary development results, not final
+comparative research findings.
+
+Transition surprisal measures statistical rarity, not
+musical creativity or harmonic appropriateness.
+
+### Testing
+
+    python -m pytest research/ -v
+
+Current status: 45 research tests passed.
