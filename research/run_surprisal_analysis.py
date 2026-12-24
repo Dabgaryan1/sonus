@@ -5,6 +5,7 @@ import json
 import time
 from collections import Counter
 from pathlib import Path
+from contextlib import nullcontext
 
 from model.chord_vocab import load_vocab
 from research.transition_surprisal import TransitionSurprisal
@@ -69,7 +70,11 @@ def load_transition_model(counts_path, alpha=1.0):
     return model
 
 
-def analyze_predictions(model, predictions_path, output_path):
+def analyze_predictions(
+    model,
+    predictions_path,
+    output_path=None,
+):
     """
     Calculate transition surprisal for exported predictions.
     """
@@ -80,22 +85,29 @@ def analyze_predictions(model, predictions_path, output_path):
 
     totals = Counter()
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if output_path is not None:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+
+        destination_context = open(
+            output_path, "w", newline="", encoding="utf-8"
+        )
+    else:
+        destination_context = nullcontext(None)
 
     with open(
         predictions_path, newline="", encoding="utf-8"
-    ) as source, open(
-        output_path, "w", newline="", encoding="utf-8"
-    ) as destination:
+    ) as source, destination_context as destination:
 
         reader = csv.DictReader(source)
+        writer = None
 
-        writer = csv.DictWriter(
-            destination,
-            fieldnames=reader.fieldnames + SURPRISAL_FIELDS,
-        )
+        if destination is not None:
+            writer = csv.DictWriter(
+                destination,
+                fieldnames=reader.fieldnames + SURPRISAL_FIELDS,
+            )
 
-        writer.writeheader()
+            writer.writeheader()
 
         for row in reader:
             total_records += 1
@@ -125,7 +137,8 @@ def analyze_predictions(model, predictions_path, output_path):
                     for field in SURPRISAL_FIELDS
                 })
 
-                writer.writerow(row)
+                if writer is not None:
+                    writer.writerow(row)
                 continue
 
             eligible_records += 1
@@ -134,7 +147,8 @@ def analyze_predictions(model, predictions_path, output_path):
                 totals[key] += value
 
             row.update(metrics)
-            writer.writerow(row)
+            if writer is not None:
+                writer.writerow(row)
 
     if eligible_records == 0:
         raise ValueError("No eligible prediction records found")
@@ -184,7 +198,11 @@ def main():
         type=float,
         default=1.0,
     )
-
+    parser.add_argument(
+        "--summary-only",
+        action="store_true",
+        help="Calculate aggregate metrics without exporting a CSV.",
+    )
     args = parser.parse_args()
 
     start_time = time.perf_counter()
@@ -208,7 +226,11 @@ def main():
         f"_surprisal_alpha{args.alpha:g}"
     )
 
-    output_path = RESULTS_DIR / f"{run_name}.csv"
+    output_path = (
+        None
+        if args.summary_only
+        else RESULTS_DIR / f"{run_name}.csv"
+    )
 
     results = analyze_predictions(
         model,
@@ -219,7 +241,11 @@ def main():
     results.update({
         "predictions_path": str(args.predictions),
         "counts_path": str(args.counts),
-        "output_path": str(output_path),
+        "output_path": (
+            str(output_path)
+            if output_path is not None
+            else None
+        ),
         "runtime_seconds": time.perf_counter() - start_time,
     })
 
@@ -275,7 +301,10 @@ def main():
         f"{results['runtime_seconds']:.2f}s"
     )
 
-    print(f"\nResults saved to: {output_path}")
+    if output_path is not None:
+        print(f"\nResults saved to: {output_path}")
+    else:
+        print("\nSummary-only mode: no CSV generated.")
     print(f"Summary saved to: {summary_path}")
 
 
