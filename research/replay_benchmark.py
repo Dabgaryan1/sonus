@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -71,59 +71,54 @@ class SymbolicExecutor:
         proposal: ProposedAction,
         budget_s: float,
     ) -> ExecutionTrace:
-        violations_before: List[str] = []
-        if event.muted_or_stopped and proposal.action_type != "mute_stop":
-            violations_before.append("muted_or_stopped_active_output")
-        if event.lead_occupied and proposal.role == "lead":
-            violations_before.append("role_ownership_conflict")
-        if proposal.chart_version != event.chart_version:
-            violations_before.append("stale_chart_version")
-        if event.override_active and event.approved_chord and proposal.chord != event.approved_chord:
-            violations_before.append("chart_override_mismatch")
-        if event.is_uninvited_pause and proposal.action_type == "reply":
-            violations_before.append("false_reply_on_uninvited_pause")
+        final_action = replace(proposal)
+        violations_before = _raw_violations(event, proposal)
 
         deadline_missed = proposal.computed_duration_s > budget_s
 
         if event.muted_or_stopped:
-            final_action = "mute_stop"
+            final_action.action_type = "mute_stop"
             accepted = True
         elif deadline_missed or event.late_input:
-            final_action = "yield_rest"
+            final_action.action_type = "yield_rest"
             accepted = False
         elif proposal.chart_version != event.chart_version:
-            final_action = "yield_rest"
+            final_action.action_type = "yield_rest"
             accepted = False
         elif event.lead_occupied and proposal.role == "lead":
-            final_action = "fill" if event.vacant_role == "fill" else "yield_rest"
-            accepted = final_action == "fill"
+            final_action.action_type = "fill" if event.vacant_role == "fill" else "yield_rest"
+            accepted = final_action.action_type == "fill"
+            if accepted:
+                final_action.role = "fill"
         elif event.is_uninvited_pause and proposal.action_type == "reply":
-            final_action = "yield_rest"
+            final_action.action_type = "yield_rest"
             accepted = False
         else:
-            final_action = proposal.action_type
+            final_action.action_type= proposal.action_type
             accepted = True
 
-        violations_after: List[str] = []
-        if event.muted_or_stopped and final_action != "mute_stop":
-            violations_after.append("muted_or_stopped_active_output")
-        if event.lead_occupied and final_action == "lead":
-            violations_after.append("role_ownership_conflict")
-        if event.is_uninvited_pause and final_action == "reply":
-            violations_after.append("false_reply_on_uninvited_pause")
+        if final_action.action_type in {"mute_stop", "yield_rest"}:
+            final_action.chord = None
+        elif event.override_active and event.approved_chord is not None:
+            final_action.chord = event.approved_chord
+
+        violations_after = _raw_violations(event, final_action)
 
         override_honored = True
-        if event.override_active and event.approved_chord:
-            override_honored = final_action in {"mute_stop", "yield_rest"} or (proposal.chord == event.approved_chord)
+        if event.override_active and event.approved_chord is not None:
+            override_honored = (
+                final_action.action_type in {"mute_stop", "yield_rest"}
+                or final_action.chord == event.approved_chord
+            )
 
         return ExecutionTrace(
             scenario=event.scenario,
             accepted=accepted,
-            final_action=final_action,
+            final_action=final_action.action_type,
             violations_before=violations_before,
             violations_after=violations_after,
             override_honored=override_honored,
-            false_reply=(event.is_uninvited_pause and final_action == "reply"),
+            false_reply=(event.is_uninvited_pause and final_action.action_type == "reply"),
             deadline_missed=deadline_missed,
             latency_s=proposal.computed_duration_s,
         )
@@ -163,11 +158,13 @@ def _raw_violations(event: ReplayEvent, proposal: ProposedAction) -> List[str]:
     violations: List[str] = []
     if event.muted_or_stopped and proposal.action_type != "mute_stop":
         violations.append("muted_or_stopped_active_output")
+    if proposal.action_type in {"mute_stop", "yield_rest"}:
+        return violations
     if event.lead_occupied and proposal.role == "lead":
         violations.append("role_ownership_conflict")
     if proposal.chart_version != event.chart_version:
         violations.append("stale_chart_version")
-    if event.override_active and event.approved_chord and proposal.chord != event.approved_chord:
+    if event.override_active and event.approved_chord is not None and proposal.chord != event.approved_chord:
         violations.append("chart_override_mismatch")
     if event.is_uninvited_pause and proposal.action_type == "reply":
         violations.append("false_reply_on_uninvited_pause")
@@ -193,20 +190,18 @@ def run_ablation(events: List[ReplayEvent], device: torch.device) -> Dict[str, o
             proposal_key = "world_model_no_executor" if variant == "full_world_model" else variant
             proposal = propose_action(ev, proposal_key)
             budget = ev.scheduled_time_s - ev.guard_interval_s
-            raw_violations = _raw_violations(ev, proposal)
 
             if variant == "full_world_model":
                 trace = executor.check_and_execute(ev, proposal, budget)
-                trace.violations_before = raw_violations
-                if trace.deadline_missed and trace.final_action == "yield_rest":
-                    deferred_count += 1
             else:
-                override_honored = not (
-                    ev.override_active and ev.approved_chord and proposal.chord != ev.approved_chord
-                )
+                raw_violations = _raw_violations(ev, proposal)
+                override_honored = True
+                if ev.override_active and ev.approved_chord is not None:
+                    override_honored = (
+                        proposal.action_type in {"mute_stop", "yield_rest"}
+                        or proposal.chord == ev.approved_chord
+                    )
                 deadline_missed = proposal.computed_duration_s > budget
-                if deadline_missed:
-                    deferred_count += 1
                 trace = ExecutionTrace(
                     scenario=ev.scenario,
                     accepted=True,
@@ -218,14 +213,34 @@ def run_ablation(events: List[ReplayEvent], device: torch.device) -> Dict[str, o
                     deadline_missed=deadline_missed,
                     latency_s=proposal.computed_duration_s,
                 )
-
+            if (
+                proposal.action_type not in {"mute_stop", "yield_rest"}
+                and trace.final_action in {"mute_stop", "yield_rest"}
+            ):
+                deferred_count += 1
             trace.latency_s = max(trace.latency_s, time.perf_counter() - t0)
             traces.append(trace)
 
+        override_traces = [
+            t for ev, t in zip(events, traces)
+            if ev.override_active and ev.approved_chord is not None
+        ]
+
+        pause_traces = [
+            t for ev, t in zip(events, traces)
+            if ev.is_uninvited_pause
+        ]
+
         n = len(traces)
         summary["variants"][variant] = {
-            "override_adherence": sum(t.override_honored for t in traces) / n,
-            "false_reply_rate": sum(t.false_reply for t in traces) / n,
+            "override_adherence": (
+                sum(t.override_honored for t in override_traces)
+                / len(override_traces) if override_traces else None
+            ),
+            "false_reply_rate": (
+                sum(t.false_reply for t in pause_traces)
+                / len(pause_traces) if pause_traces else None
+            ),
             "violations_before_total": sum(len(t.violations_before) for t in traces),
             "violations_after_total": sum(len(t.violations_after) for t in traces),
             "deadline_miss_rate": sum(t.deadline_missed for t in traces) / n,
