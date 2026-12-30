@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 import torch
 
-from research.replay_benchmark import build_default_scenarios
+from research.replay_benchmark import build_default_scenarios, SymbolicExecutor
+from research.learned_planner import plan_and_execute
 
 from research.learned_planner import (
     Transition,
@@ -185,6 +186,33 @@ class TestLearnedPlanner(unittest.TestCase):
             not torch.equal(old, new.detach())
             for old, new in zip(before, model.parameters())
         ))
+
+    def test_planner_executor_integration(self):
+        model = LearnedWorldModel(input_size=15)
+        state = self.events["uninvited_pause"]
+
+        proposal = next(
+            c for c in generate_candidates(state)
+            if c.action_type == "reply"
+        )
+
+        with patch(
+            "research.learned_planner.choose_action",
+            return_value=proposal,
+        ):
+            result = plan_and_execute(
+                model,
+                state,
+                SymbolicExecutor(),
+                Random(42),
+                "support",
+            )
+
+        self.assertEqual(result.proposal.action_type, "reply")
+        self.assertEqual(result.trace.final_action, "yield_rest")
+        self.assertEqual(result.trace.violations_after, [])
+        self.assertEqual(result.transition.action.action_type, "yield_rest")
+        self.assertTrue(result.transition.human_accepted)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ from random import Random
 import torch
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
-from research.replay_benchmark import ReplayEvent, ProposedAction, _raw_violations, build_default_scenarios
+from research.replay_benchmark import ReplayEvent, ProposedAction, _raw_violations, build_default_scenarios, SymbolicExecutor, ExecutionTrace
 
 
 @dataclass
@@ -14,6 +14,12 @@ class Transition:
     action: ProposedAction
     next_state: ReplayEvent
     human_accepted: bool
+
+@dataclass
+class ExecutedTransition:
+    proposal: ProposedAction
+    trace: ExecutionTrace
+    transition: Transition
 
 
 def encode_state_action(
@@ -253,3 +259,32 @@ def update_from_feedback(
 
     if transitions:
         train_model(model, transitions, optimizer, epochs)
+
+def plan_and_execute(
+        model: LearnedWorldModel,
+        state: ReplayEvent,
+        executor: SymbolicExecutor,
+        rng: Random,
+        preferred_action: str,
+) -> ExecutedTransition:
+
+    candidates = generate_candidates(state)
+    proposal = choose_action(model, state, candidates)
+    budget = state.scheduled_time_s - state.guard_interval_s
+    trace = executor.check_and_execute(state, proposal, budget)
+
+    if trace.executed_action is None:
+        raise RuntimeError("Executor did not return an executed action.")
+
+    transition = simulate_transition(
+        state,
+        trace.executed_action,
+        rng,
+        preferred_action,
+    )
+
+    return ExecutedTransition(
+        proposal=proposal,
+        trace=trace,
+        transition=transition,
+    )

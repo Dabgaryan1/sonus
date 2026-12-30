@@ -57,6 +57,7 @@ class ExecutionTrace:
     false_reply: bool = False
     deadline_missed: bool = False
     latency_s: float = 0.0
+    executed_action: Optional[ProposedAction] = None
 
 
 class SymbolicExecutor:
@@ -121,6 +122,7 @@ class SymbolicExecutor:
             false_reply=(event.is_uninvited_pause and final_action.action_type == "reply"),
             deadline_missed=deadline_missed,
             latency_s=proposal.computed_duration_s,
+            executed_action=final_action,
         )
 
 

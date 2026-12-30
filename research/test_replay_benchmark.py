@@ -88,6 +88,8 @@ class TestReplayBenchmark(unittest.TestCase):
         self.assertTrue(trace.override_honored)
         self.assertEqual(trace.final_action, "support")
         self.assertEqual(proposal.chord, "E:min")
+        self.assertIsNotNone(trace.executed_action)
+        self.assertEqual(trace.executed_action.chord, event.approved_chord)
 
     def test_role_reassignment(self) -> None:
         event = next(
@@ -113,6 +115,8 @@ class TestReplayBenchmark(unittest.TestCase):
         self.assertEqual(trace.final_action, "fill")
         self.assertTrue(trace.accepted)
         self.assertEqual(proposal.role, "lead")
+        self.assertIsNotNone(trace.executed_action)
+        self.assertEqual(trace.executed_action.role, "fill")
 
     def test_silent_actions_ignore_irrelevant_violations(self) -> None:
         event = next(
