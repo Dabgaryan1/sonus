@@ -271,6 +271,37 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def load_cache(cache_npz: Path) -> dict[str, np.ndarray]:
+    if not cache_npz.exists():
+        raise FileNotFoundError(f"Gate cache not found: {cache_npz}")
+    data = np.load(cache_npz)
+    return {
+        "markov_probs": data["markov_probs"].astype(np.float32),
+        "lstm_probs": data["lstm_probs"].astype(np.float32),
+        "targets": data["targets"].astype(np.int64),
+        "context_lengths": data["context_lengths"].astype(np.int64),
+    }
+
+
+def evaluate_val_fitted_gate(
+    train_gate_fn,
+    eval_metrics_fn,
+    val_cache_npz: Path,
+    test_cache_npz: Path,
+    epochs: int,
+    device: torch.device,
+) -> dict:
+    val_data = load_cache(val_cache_npz)
+    test_data = load_cache(test_cache_npz)
+
+    gate, mean_val_alpha = train_gate_fn(val_data, epochs=epochs, device=device)
+    test_report = eval_metrics_fn(gate, test_data, device=device)
+    test_report["fit_split"] = "validation_cache"
+    test_report["eval_split"] = "test_cache"
+    test_report["val_mean_alpha"] = float(mean_val_alpha)
+    return test_report
+
+
 def main() -> None:
     args = parse_args()
     device = resolve_device(args.device)

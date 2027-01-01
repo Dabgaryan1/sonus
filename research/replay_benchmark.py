@@ -195,6 +195,11 @@ def run_ablation(events: List[ReplayEvent], device: torch.device) -> Dict[str, o
 
             if variant == "full_world_model":
                 trace = executor.check_and_execute(ev, proposal, budget)
+                if (
+                    proposal.action_type not in {"mute_stop", "yield_rest"}
+                    and trace.final_action in {"mute_stop", "yield_rest"}
+                ):
+                    deferred_count += 1
             else:
                 raw_violations = _raw_violations(ev, proposal)
                 override_honored = True
